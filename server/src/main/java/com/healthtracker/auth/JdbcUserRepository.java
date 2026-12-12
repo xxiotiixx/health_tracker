@@ -29,7 +29,7 @@ public class JdbcUserRepository{
             }
         } catch (SQLException e) {
             if (UNIQUE_VIOLATION.equals(e.getSQLState())) {
-                throw new IllegalArgumentException("Користувач з таким ім'ям уже існує");
+                throw new UsernameTakenException();
             }
             throw new IllegalStateException("Не вдалося зберегти користувача", e);
         }
