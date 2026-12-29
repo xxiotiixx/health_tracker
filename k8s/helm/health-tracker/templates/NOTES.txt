@@ -1,0 +1,15 @@
+Health Tracker deployed!
+
+Namespace: {{ .Release.Namespace }}
+Release:   {{ .Release.Name }}
+
+Check pods and HPA:
+  kubectl get pods,svc,hpa,ingress -n {{ .Release.Namespace }}
+
+Check RBAC permissions:
+  kubectl auth can-i get pods -n {{ .Release.Namespace }} --as=system:serviceaccount:{{ .Release.Namespace }}:{{ include "health-tracker.serviceAccountName" . }}
+  kubectl auth can-i delete pods -n {{ .Release.Namespace }} --as=system:serviceaccount:{{ .Release.Namespace }}:{{ include "health-tracker.serviceAccountName" . }}
+
+With minikube tunnel running:
+  curl --resolve {{ .Values.ingress.host }}:80:127.0.0.1 http://{{ .Values.ingress.host }}/actuator/health
+  curl --resolve {{ .Values.ingress.host }}:80:127.0.0.1 -X POST http://{{ .Values.ingress.host }}/api/bmi -H "Content-Type: application/json" -d '{"weightKg":70,"heightCm":175}'
