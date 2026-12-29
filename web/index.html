@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Health Tracker</title>
+  <style>
+    :root { font-family: system-ui, -apple-system, sans-serif; color: #1f2937; background: #f3f4f6; }
+    body { max-width: 920px; margin: 24px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 10px; padding: 16px 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .warn { background: #fef3c7; border-left: 4px solid #d97706; padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    label { display: block; font-size: 13px; margin-top: 8px; color: #374151; }
+    input, select { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #d1d5db; border-radius: 6px; margin-top: 3px; }
+    button { margin-top: 12px; padding: 8px 14px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
+    button.secondary { background: #4b5563; margin-left: 6px; }
+    pre { background: #111827; color: #e5e7eb; padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Health Tracker — Web Client</h1>
+  <div class="warn">Увага: усі рекомендації є умовними. За потреби зверніться до відповідних спеціалістів.</div>
+
+  <div class="card">
+    <h2>Статус API</h2>
+    <button onclick="checkHealth()">Перевірити /actuator/health</button>
+    <pre id="health-out">Натисніть кнопку для перевірки…</pre>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Вхід / Реєстрація</h2>
+      <label>Ім'я користувача <input id="username" placeholder="anna"></label>
+      <label>Пароль <input id="password" type="password" placeholder="Passw0rd!"></label>
+      <button onclick="auth('register')">Реєстрація</button>
+      <button class="secondary" onclick="auth('login')">Вхід</button>
+      <pre id="auth-out">Не авторизовано</pre>
+    </div>
+
+    <div class="card">
+      <h2>Розрахунок ІМТ</h2>
+      <label>Вага (кг) <input id="bmi-w" type="number" step="0.1" value="70"></label>
+      <label>Зріст (см) <input id="bmi-h" type="number" step="0.1" value="175"></label>
+      <button onclick="calcBmi()">Розрахувати ІМТ</button>
+      <pre id="bmi-out">—</pre>
+    </div>
+
+    <div class="card">
+      <h2>Норма калорій</h2>
+      <label>Стать <select id="cal-g"><option value="FEMALE">FEMALE</option><option value="MALE">MALE</option></select></label>
+      <label>Вага (кг) <input id="cal-w" type="number" value="65"></label>
+      <label>Зріст (см) <input id="cal-h" type="number" value="170"></label>
+      <label>Вік <input id="cal-a" type="number" value="22"></label>
+      <label>Активність
+        <select id="cal-act">
+          <option value="SEDENTARY">SEDENTARY</option>
+          <option value="LIGHT">LIGHT</option>
+          <option value="MODERATE" selected>MODERATE</option>
+          <option value="ACTIVE">ACTIVE</option>
+          <option value="VERY_ACTIVE">VERY_ACTIVE</option>
+        </select>
+      </label>
+      <button onclick="calcCalories()">Розрахувати норму</button>
+      <pre id="cal-out">—</pre>
+    </div>
+
+    <div class="card">
+      <h2>Кроки за день</h2>
+      <label>Записи (через кому) <input id="steps-e" value="3200, 4100, 1200"></label>
+      <label>Ціль <input id="steps-g" type="number" value="10000"></label>
+      <button onclick="calcSteps()">Порахувати</button>
+      <pre id="steps-out">—</pre>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Профіль (потрібен JWT)</h2>
+    <div class="grid">
+      <div><label>Зріст (см) <input id="p-h" type="number" value="170"></label></div>
+      <div><label>Вага (кг) <input id="p-w" type="number" value="62"></label></div>
+      <div><label>Дата народження <input id="p-b" type="date" value="2000-05-10"></label></div>
+      <div><label>Стать <select id="p-g"><option value="FEMALE">FEMALE</option><option value="MALE">MALE</option></select></label></div>
+      <div><label>Активність
+        <select id="p-act">
+          <option value="SEDENTARY">SEDENTARY</option>
+          <option value="LIGHT">LIGHT</option>
+          <option value="MODERATE" selected>MODERATE</option>
+          <option value="ACTIVE">ACTIVE</option>
+          <option value="VERY_ACTIVE">VERY_ACTIVE</option>
+        </select>
+      </label></div>
+    </div>
+    <button onclick="saveProfile()">Зберегти профіль</button>
+    <button class="secondary" onclick="loadProfile()">Завантажити</button>
+    <pre id="profile-out">—</pre>
+  </div>
+
+  <script>
+    const out = (id, data) => document.getElementById(id).textContent =
+      typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+    const getToken = () => sessionStorage.getItem('ht_token') || '';
+
+    async function call(path, options = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      const r = await fetch(path, { ...options, headers });
+      const text = await r.text();
+      let body;
+      try { body = JSON.parse(text); } catch { body = text; }
+      return { status: r.status, body };
+    }
+
+    async function checkHealth() { out('health-out', await call('/actuator/health')); }
+
+    async function auth(mode) {
+      const res = await call(`/api/auth/${mode}`, {
+        method: 'POST',
+        body: JSON.stringify({ username: username.value, password: password.value })
+      });
+      if (res.body && res.body.token) sessionStorage.setItem('ht_token', res.body.token);
+      out('auth-out', res);
+    }
+
+    async function calcBmi() {
+      out('bmi-out', await call('/api/bmi', {
+        method: 'POST',
+        body: JSON.stringify({ weightKg: +document.getElementById('bmi-w').value, heightCm: +document.getElementById('bmi-h').value })
+      }));
+    }
+
+    async function calcCalories() {
+      out('cal-out', await call('/api/calories/daily-norm', {
+        method: 'POST',
+        body: JSON.stringify({
+          gender: document.getElementById('cal-g').value,
+          weightKg: +document.getElementById('cal-w').value,
+          heightCm: +document.getElementById('cal-h').value,
+          age: +document.getElementById('cal-a').value,
+          activity: document.getElementById('cal-act').value
+        })
+      }));
+    }
+
+    async function calcSteps() {
+      const entries = document.getElementById('steps-e').value.split(',').map(s => +s.trim()).filter(n => !Number.isNaN(n));
+      out('steps-out', await call('/api/steps/summary', {
+        method: 'POST',
+        body: JSON.stringify({ entries, goal: +document.getElementById('steps-g').value })
+      }));
+    }
+
+    async function saveProfile() {
+      out('profile-out', await call('/api/profile', {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({
+          heightCm: +document.getElementById('p-h').value,
+          weightKg: +document.getElementById('p-w').value,
+          birthDate: document.getElementById('p-b').value,
+          gender: document.getElementById('p-g').value,
+          activity: document.getElementById('p-act').value
+        })
+      }));
+    }
+
+    async function loadProfile() {
+      out('profile-out', await call('/api/profile', {
+        headers: { Authorization: `Bearer ${getToken()}` }
+      }));
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/xxiotiixx/health-tracker-server
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+api:
+  port: 8080
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+web:
+  replicaCount: 1
+  image: nginx:alpine
+  port: 80
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+
+postgres:
+  image: postgres:15-alpine
+  database: health_tracker
+  user: health_user
+  # Override via --set secrets.postgresPassword=... or replace with Vault Agent Injector in Stage 4
+  storage: 1Gi
+  port: 5432
+
+secrets:
+  create: true
+  postgresPassword: "change_me_in_override"
+  jwtSecret: "change_me_minimum_32_characters_long_secret"
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 60
+
+rbac:
+  create: true
+  serviceAccountName: health-tracker-sa
+
+ingress:
+  enabled: true
+  className: nginx
+  host: health-tracker.local

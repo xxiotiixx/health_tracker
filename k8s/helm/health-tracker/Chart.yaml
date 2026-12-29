@@ -1,0 +1,6 @@
+apiVersion: v2
+name: health-tracker
+description: Helm chart for Health Tracker (API, PostgreSQL, Nginx web UI, HPA, RBAC, Ingress)
+type: application
+version: 0.1.0
+appVersion: "0.4.0"
